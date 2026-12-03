@@ -55,6 +55,17 @@ sudo git clone <url-repo> /data/airflow/repo
 sudo mkdir -p /data/airflow/{dags,logs,config,plugins} /data/dlt
 sudo chown -R 50000:0 /data/airflow /data/dlt
 
+# Jaringan Docker dipindah ke 172.16.0.0/24. Default Docker (docker0 =
+# 172.17.0.0/16) bentrok dengan range VPC 172.17.x (airdash 172.17.20.0/22
+# dll.): trafik VM ke sana nyasar ke docker0, bukan ke VPC.
+# docker0 = 172.16.0.0/25; network compose diambil dari 172.16.0.128/25
+# (maks 2 network /26, cukup untuk satu project compose).
+# Kalau daemon.json sudah ada, gabungkan key-nya, jangan ditimpa.
+echo '{"bip": "172.16.0.1/25", "default-address-pools": [{"base": "172.16.0.128/25", "size": 26}]}' \
+  | sudo tee /etc/docker/daemon.json
+sudo systemctl restart docker
+ip route | grep 172.17 && echo "MASIH ADA ROUTE 172.17, cek daemon.json"
+
 cd /data/airflow/repo/docker
 sudo cp .env.example .env      # isi semua nilainya, ikuti komentar di file
 sudo docker compose up -d --build
