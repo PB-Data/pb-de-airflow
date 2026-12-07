@@ -101,6 +101,29 @@ pernah ikut; isinya diatur langsung di VM.
 deploy, script mem-parse ulang DAG dan menampilkan import error, karena image
 baru bisa membuat DAG pb-de-warehouse gagal di-import.
 
+## Monitoring
+
+Pengganti tab Monitoring Cloud Composer: Grafana di `http://<ip-vm>:3000`
+(user `admin`, password `GRAFANA_ADMIN_PASSWORD` di `docker/.env`), dashboard
+**Airflow Monitoring** jadi halaman utama.
+
+```
+Airflow --StatsD--> statsd-exporter --+
+cadvisor (CPU/RAM/OOM per container) -+--> prometheus (30 hari, maks 2GB) --> grafana
+node-exporter (CPU/RAM/disk VM) ------+
+```
+
+Isinya: health scheduler / DAG processor / triggerer (dari heartbeat), import
+error, OOM kill, task & DAG run per state, slot executor & pool, task gagal,
+task paling lama, durasi parse DAG, CPU & memori per container dibanding
+`mem_limit`, disk `/data` dan boot disk.
+
+Dashboard di-provision dari `docker/monitoring/grafana/airflow.json`; edit di
+UI tidak tersimpan. Ubah lewat Grafana, *Export > JSON*, timpa file itu, commit.
+
+Firewall `allow-grafana-3000` (0.0.0.0/0, tanpa target tag) membuka port 3000
+ke internet untuk semua VM, termasuk VM ini. Jadi password Grafana wajib kuat.
+
 ## Mengubah versi
 
 **dlt atau driver database**
