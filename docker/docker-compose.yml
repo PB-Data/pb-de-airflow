@@ -35,6 +35,15 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
     AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: 'true'
 
+    # --- Metrics ke statsd-exporter -> Prometheus -> Grafana (port 3000) ---
+    # INFLUXDB_ENABLED: kirim dag_id/task_id/state sebagai tag, jadi label
+    # Prometheus. Tanpa ini nama DAG/task tertanam di nama metric.
+    AIRFLOW__METRICS__STATSD_ON: 'true'
+    AIRFLOW__METRICS__STATSD_HOST: statsd-exporter
+    AIRFLOW__METRICS__STATSD_PORT: '9125'
+    AIRFLOW__METRICS__STATSD_PREFIX: airflow
+    AIRFLOW__METRICS__STATSD_INFLUXDB_ENABLED: 'true'
+
     # --- Kontrol beban. Lihat catatan mem_limit scheduler di atas. ---
     AIRFLOW__CORE__PARALLELISM: '4'
     AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: '4'
@@ -60,6 +69,12 @@ x-airflow-common: &airflow-common
   depends_on: &airflow-common-depends-on
     postgres:
       condition: service_healthy
+    statsd-exporter:
+      condition: service_started
+      # Client StatsD Airflow me-resolve IP exporter sekali saat start. Kalau
+      # exporter dibuat ulang (IP bisa berubah), Airflow ikut di-restart supaya
+      # metric tidak hilang diam-diam. Butuh Docker Compose >= 2.17.
+      restart: true
 
 services:
 
@@ -179,5 +194,76 @@ services:
     command: version
     restart: "no"
 
+  # ---------------------------------------------------------------------------
+  # Monitoring (pengganti tab Monitoring di Cloud Composer)
+  #   Grafana http://<ip-vm>:3000, dashboard "Airflow Monitoring".
+  #   Hanya Grafana yang dibuka ke luar; sisanya cuma di network compose.
+  # ---------------------------------------------------------------------------
+  statsd-exporter:
+    image: prom/statsd-exporter:v0.28.0
+    mem_limit: 128m
+    restart: unless-stopped
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=30s
+      - --disable_metrics=advtcp,cpu_topology,cpuset,hugetlb,memory_numa,percpu,process,referenced_memory,resctrl,sched,tcp,udp
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    devices:
+      - /dev/kmsg
+    privileged: true
+    mem_limit: 256m
+    restart: unless-stopped
+
+  node-exporter:
+    image: prom/node-exporter:v1.9.1
+    command: ["--path.rootfs=/host"]
+    volumes:
+      - /:/host:ro,rslave
+    pid: host
+    mem_limit: 64m
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=2GB
+      # Counter StatsD yang baru muncul langsung bernilai 1; tanpa ini increase()
+      # tidak menghitung kejadian pertama (mis. task gagal pertama sejak restart).
+      - --enable-feature=created-timestamp-zero-ingestion
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    mem_limit: 512m
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?isi GRAFANA_ADMIN_PASSWORD di .env}
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/airflow.json
+    volumes:
+      - ./monitoring/grafana/datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml:ro
+      - ./monitoring/grafana/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - ./monitoring/grafana/airflow.json:/etc/grafana/provisioning/dashboards/airflow.json:ro
+    mem_limit: 256m
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+
 volumes:
   postgres-db-volume:
+  # Di boot disk (bukan /data) supaya tidak perlu chown manual; dibatasi 2GB.
+  prometheus-data:
