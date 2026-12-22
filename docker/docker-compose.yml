@@ -40,6 +40,12 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: '4'
     AIRFLOW__CORE__MAX_ACTIVE_RUNS_PER_DAG: '1'
 
+    # --- Parse DAG. pb-de-warehouse builds ~180 DAGs from one file (model_dags.py); on the VM the import
+    # takes 16-28 s, too close to the 30 s default: every other parse timed out (2026-12-22).
+    # The file processor timeout must stay above the import timeout.
+    AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT: '120'
+    AIRFLOW__DAG_PROCESSOR__DAG_FILE_PROCESSOR_TIMEOUT: '180'
+
     # --- GCP: pakai service account VM (ADC), tanpa file key ---
     # Project BigQuery tidak ditulis di sini; DAG pb-de-warehouse mengirim project_id
     # sendiri (dags/configs/platform.yml).
