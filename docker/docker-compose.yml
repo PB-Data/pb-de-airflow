@@ -148,7 +148,9 @@ services:
       timeout: 10s
       retries: 5
       start_period: 30s
-    mem_limit: 1g
+    # 3g: parsing ~180 DAGs from model_dags.py peaks ~1 GB; at 1g it was OOM-killed on every bulk write (2026-12-22).
+    # Sum of all mem_limits stays <= ~17.5g on the 20 GB VM.
+    mem_limit: 3g
     restart: unless-stopped
     depends_on:
       <<: *airflow-common-depends-on
