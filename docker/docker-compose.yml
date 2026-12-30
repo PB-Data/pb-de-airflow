@@ -106,17 +106,9 @@ services:
 
   airflow-apiserver:
     <<: *airflow-common
-    # --proxy-headers + FORWARDED_ALLOW_IPS: baca X-Forwarded-Proto dari Caddy,
-    # supaya Airflow tahu request aslinya HTTPS (cookie login jadi Secure).
-    # Hanya dipercaya dari 172.16.0.0/12 (range network Docker), bukan dari internet.
-    command: api-server --proxy-headers
-    environment:
-      <<: *airflow-common-env
-      FORWARDED_ALLOW_IPS: 172.16.0.0/12
-    # Hanya bisa dibuka dari dalam VM. Dari luar lewat Caddy (HTTPS); cadangan
-    # kalau Caddy bermasalah: SSH tunnel, lihat README bagian HTTPS.
+    command: api-server
     ports:
-      - "127.0.0.1:8080:8080"
+      - "8080:8080"
     healthcheck:
       test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
       interval: 30s
@@ -129,19 +121,6 @@ services:
       <<: *airflow-common-depends-on
       airflow-init:
         condition: service_completed_successfully
-
-  # HTTPS untuk UI. Sertifikat Let's Encrypt diambil dan diperpanjang otomatis
-  # lewat port 80; syarat DNS dan firewall ada di README bagian HTTPS.
-  caddy:
-    image: caddy:2.11-alpine
-    command: caddy reverse-proxy --from airflow.serviscarabaru.net --to airflow-apiserver:8080
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - caddy-data:/data
-    mem_limit: 128m
-    restart: unless-stopped
 
   airflow-scheduler:
     <<: *airflow-common
@@ -210,5 +189,3 @@ services:
 
 volumes:
   postgres-db-volume:
-  # Sertifikat + akun ACME. Jangan dihapus: Let's Encrypt membatasi penerbitan ulang.
-  caddy-data:

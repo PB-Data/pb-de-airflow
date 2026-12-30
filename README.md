@@ -69,33 +69,6 @@ Setelah Airflow jalan:
 Simpan salinan `AIRFLOW__CORE__FERNET_KEY` di luar VM. Kalau hilang, semua
 Connection yang tersimpan tidak bisa didekripsi.
 
-## HTTPS
-
-UI: `https://airflow.serviscarabaru.net`. Service `caddy` di compose menerima
-port 80/443, mengambil dan memperpanjang sertifikat Let's Encrypt sendiri, lalu
-meneruskan ke `airflow-apiserver:8080`. Sertifikat disimpan di volume
-`caddy-data`.
-
-Let's Encrypt memverifikasi domain dari internet lewat port 80, jadi butuh
-(sekali saja):
-
-1. **DNS publik**: A record `airflow.serviscarabaru.net` ke IP publik VM. DNS
-   internal tetap ke IP internal VM, jadi user kantor tetap lewat jaringan
-   internal.
-2. **Firewall VM**: port 80 terbuka untuk semua (hanya verifikasi dan redirect ke
-   HTTPS), port 443 hanya dari jaringan internal.
-
-Port 80 harus tetap terbuka: perpanjangan sertifikat juga lewat situ. Kalau
-sertifikat tidak terbit, lihat `sudo docker compose logs caddy`.
-
-Port 8080 tidak dibuka ke luar VM. Kalau HTTPS bermasalah, UI masih bisa dibuka
-di `http://localhost:8080` lewat SSH tunnel:
-
-```bash
-gcloud compute ssh airflow-prod --zone=asia-southeast2-c --project=smi-dwh \
-  -- -N -L 8080:localhost:8080
-```
-
 ## Deploy perubahan
 
 Dari laptop (Git Bash di Windows, atau terminal biasa):
