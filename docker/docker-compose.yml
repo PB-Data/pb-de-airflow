@@ -22,6 +22,9 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}
     AIRFLOW__CORE__EXECUTION_API_SERVER_URL: 'http://airflow-apiserver:8080/execution/'
+    # Alamat UI: dipakai link "Task log" di email alert dan redirect login.
+    # Ditulis di sini supaya mengalahkan nilai di .env / airflow.cfg VM.
+    AIRFLOW__API__BASE_URL: 'https://airflow.serviscarabaru.net'
     # AIRFLOW__CORE__FERNET_KEY dan AIRFLOW__API_AUTH__JWT_SECRET sengaja
     # TIDAK ditulis di sini. Keduanya dikirim langsung oleh `env_file: .env`.
     #
