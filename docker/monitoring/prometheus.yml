@@ -1,0 +1,10 @@
+global:
+  scrape_interval: 30s
+
+scrape_configs:
+  - job_name: airflow          # metric StatsD Airflow, lewat statsd-exporter
+    static_configs: [{targets: ["statsd-exporter:9102"]}]
+  - job_name: cadvisor         # CPU/RAM/OOM per container
+    static_configs: [{targets: ["cadvisor:8080"]}]
+  - job_name: node             # CPU/RAM/disk VM
+    static_configs: [{targets: ["node-exporter:9100"]}]

@@ -55,6 +55,17 @@ sudo git clone <url-repo> /data/airflow/repo
 sudo mkdir -p /data/airflow/{dags,logs,config,plugins} /data/dlt
 sudo chown -R 50000:0 /data/airflow /data/dlt
 
+# Jaringan Docker dipindah ke 172.16.0.0/24. Default Docker (docker0 =
+# 172.17.0.0/16) bentrok dengan range VPC 172.17.x (airdash 172.17.20.0/22
+# dll.): trafik VM ke sana nyasar ke docker0, bukan ke VPC.
+# docker0 = 172.16.0.0/25; network compose diambil dari 172.16.0.128/25
+# (maks 2 network /26, cukup untuk satu project compose).
+# Kalau daemon.json sudah ada, gabungkan key-nya, jangan ditimpa.
+echo '{"bip": "172.16.0.1/25", "default-address-pools": [{"base": "172.16.0.128/25", "size": 26}]}' \
+  | sudo tee /etc/docker/daemon.json
+sudo systemctl restart docker
+ip route | grep 172.17 && echo "MASIH ADA ROUTE 172.17, cek daemon.json"
+
 cd /data/airflow/repo/docker
 sudo cp .env.example .env      # isi semua nilainya, ikuti komentar di file
 sudo docker compose up -d --build
@@ -89,6 +100,29 @@ pernah ikut; isinya diatur langsung di VM.
 `requirements-dlt.txt` berubah. Script memberi peringatan kalau lupa. Setelah
 deploy, script mem-parse ulang DAG dan menampilkan import error, karena image
 baru bisa membuat DAG pb-de-warehouse gagal di-import.
+
+## Monitoring
+
+Pengganti tab Monitoring Cloud Composer: Grafana di `http://<ip-vm>:3000`
+(user `admin`, password `GRAFANA_ADMIN_PASSWORD` di `docker/.env`), dashboard
+**Airflow Monitoring** jadi halaman utama.
+
+```
+Airflow --StatsD--> statsd-exporter --+
+cadvisor (CPU/RAM/OOM per container) -+--> prometheus (30 hari, maks 2GB) --> grafana
+node-exporter (CPU/RAM/disk VM) ------+
+```
+
+Isinya: health scheduler / DAG processor / triggerer (dari heartbeat), import
+error, OOM kill, task & DAG run per state, slot executor & pool, task gagal,
+task paling lama, durasi parse DAG, CPU & memori per container dibanding
+`mem_limit`, disk `/data` dan boot disk.
+
+Dashboard di-provision dari `docker/monitoring/grafana/airflow.json`; edit di
+UI tidak tersimpan. Ubah lewat Grafana, *Export > JSON*, timpa file itu, commit.
+
+Firewall `allow-grafana-3000` (0.0.0.0/0, tanpa target tag) membuka port 3000
+ke internet untuk semua VM, termasuk VM ini. Jadi password Grafana wajib kuat.
 
 ## Mengubah versi
 
